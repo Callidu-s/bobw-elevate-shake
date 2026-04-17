@@ -1,0 +1,14 @@
+node_modules/
+data/
+Archive.zip
+.DS_Store
+*.pyc
+__pycache__/
+
+# PlatformIO (build cache + downloaded libs)
+**/.pio/
+
+# Local env / secrets
+.env
+.env.*
+!.env.example

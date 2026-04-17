@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en" data-theme="navy">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Elevate and Shake — Live Telemetry</title>
+    <script>
+      (function () {
+        try {
+          var k = "bobwTheme";
+          var allowed = ["navy", "ember", "ice", "venue", "light"];
+          var t = localStorage.getItem(k);
+          if (t && allowed.indexOf(t) >= 0) {
+            document.documentElement.setAttribute("data-theme", t);
+          }
+        } catch (e) {
+          /* keep default from markup */
+        }
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&display=swap">
+    <link rel="stylesheet" href="/styles.css?v=20260414i">
+  </head>
+  <body>
+    <div class="app">
+      <p id="demo-banner" class="demo-banner" role="status" hidden>
+        Demo mode — telemetry is simulated for UI preview (no hardware).
+      </p>
+
+      <!-- ── Top bar ── -->
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-icon">E</div>
+          <span class="brand-title">ELEVATE &amp; SHAKE</span>
+          <div class="brand-sep"></div>
+          <span class="brand-sub">LIVE TELEMETRY</span>
+        </div>
+
+        <div class="status-row">
+          <div class="status-chip error" id="connection-chip">OFFLINE</div>
+          <div class="status-chip warn"  id="calibration-chip">UNCALIBRATED</div>
+          <div class="status-chip warn"  id="stream-chip">IDLE</div>
+        </div>
+
+        <div class="timer-area">
+          <span class="run-clock" id="run-timer" aria-live="polite" aria-label="Run elapsed time">
+            <span class="run-clock-hms" id="run-timer-hms">00:00:00</span><span class="run-clock-sep" aria-hidden="true">:</span><span class="run-clock-fract" id="run-timer-fract">00</span>
+          </span>
+          <button class="btn-primary" id="start-run-button" type="button">Start Run</button>
+          <button class="btn-outline btn-stop" id="stop-run-button" type="button" hidden>Stop Run</button>
+          <button class="btn-outline" id="recalibrate-button" type="button">Recalibrate</button>
+        </div>
+      </header>
+
+      <!-- ── Main two-column layout ── -->
+      <main class="main-content">
+
+        <!-- LEFT – chart column -->
+        <section class="chart-col">
+          <div class="chart-header">
+            <div class="chart-header-left">
+              <span class="chart-title">ACCELERATION TIMELINE</span>
+              <div class="live-badge" id="live-badge" aria-live="polite">
+                <span class="live-dot"></span>
+                <span class="live-badge-label">LIVE</span>
+                <span class="live-team-sep" id="live-team-sep" hidden aria-hidden="true">·</span>
+                <span class="live-team-name" id="live-team-name" hidden></span>
+              </div>
+            </div>
+            <div class="chart-legend">
+              <div class="legend-item">
+                <div class="legend-line x-color"></div>
+                <span>X AXIS</span>
+              </div>
+              <div class="legend-item">
+                <div class="legend-line y-color"></div>
+                <span>Y AXIS</span>
+              </div>
+              <div class="legend-item">
+                <div class="legend-line xy-color"></div>
+                <span>H RESULTANT</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="chart-canvas-wrap">
+            <canvas id="telemetry-chart" aria-label="Live acceleration telemetry chart"></canvas>
+          </div>
+
+          <div class="event-log-strip">
+            <span class="strip-label">EVENT LOG</span>
+            <div class="strip-sep"></div>
+            <div id="event-log-list" class="log-list"></div>
+          </div>
+        </section>
+
+        <!-- RIGHT – metrics column -->
+        <aside class="right-col">
+
+          <!-- 1. Current horizontal response -->
+          <div class="right-section hero-section">
+            <div class="section-hdr">
+              <span class="section-label">CURRENT HORIZONTAL RESPONSE</span>
+              <span class="section-unit">cm/s²</span>
+            </div>
+            <div class="hero-body">
+              <div class="hero-number-group">
+                <div class="hero-number" id="current-axy">0.00</div>
+                <div class="hero-unit-label">cm/s²</div>
+              </div>
+              <div class="peak-box">
+                <span class="peak-box-label">PEAK THIS RUN</span>
+                <span class="peak-box-value" id="peak-axy">0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Live acceleration: instant + rolling RMS -->
+          <div class="right-section axis-section">
+            <div class="section-hdr">
+              <span class="section-label">LIVE ACCELERATION</span>
+              <span class="section-unit">cm/s²</span>
+            </div>
+            <div class="axis-subhdr">Instant</div>
+            <div class="axis-grid axis-grid-instant">
+              <div class="axis-cell x-cell">
+                <span class="axis-label">Ax</span>
+                <strong class="axis-value" id="ax-value">0.00</strong>
+              </div>
+              <div class="axis-cell y-cell">
+                <span class="axis-label">Ay</span>
+                <strong class="axis-value" id="ay-value">0.00</strong>
+              </div>
+              <div class="axis-cell z-cell">
+                <span class="axis-label">Az</span>
+                <strong class="axis-value" id="az-value">0.00</strong>
+              </div>
+            </div>
+            <div class="axis-subhdr">Rolling RMS <span class="axis-subhdr-note">(same window as horizontal)</span></div>
+            <div class="axis-grid axis-grid-rms">
+              <div class="axis-cell x-cell">
+                <span class="axis-label">RMS X</span>
+                <strong class="axis-value" id="rms-ax-value">0.00</strong>
+              </div>
+              <div class="axis-cell y-cell">
+                <span class="axis-label">RMS Y</span>
+                <strong class="axis-value" id="rms-ay-value">0.00</strong>
+              </div>
+              <div class="axis-cell z-cell">
+                <span class="axis-label">RMS Z</span>
+                <strong class="axis-value" id="rms-az-value">0.00</strong>
+              </div>
+              <div class="axis-cell rms-cell">
+                <span class="axis-label">RMS XY</span>
+                <strong class="axis-value" id="rms-xy-value">0.00</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Peak values row -->
+          <div class="right-section peak-section">
+            <div class="section-hdr">
+              <span class="section-label">PEAK VALUES</span>
+            </div>
+            <div class="peak-cols">
+              <div class="peak-col x-peak">
+                <span class="peak-col-label">PEAK Ax</span>
+                <strong class="peak-col-value" id="peak-ax-value">0.00</strong>
+              </div>
+              <div class="peak-col y-peak">
+                <span class="peak-col-label">PEAK Ay</span>
+                <strong class="peak-col-value" id="peak-ay-value">0.00</strong>
+              </div>
+              <div class="peak-col z-peak">
+                <span class="peak-col-label">PEAK Az</span>
+                <strong class="peak-col-value" id="peak-az-value">0.00</strong>
+              </div>
+              <div class="peak-col">
+                <span class="peak-col-label">TIME TO PEAK (Axy)</span>
+                <strong class="peak-col-value" id="time-to-peak">--:--.-</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Analysis -->
+          <div class="right-section analysis-section">
+            <div class="section-hdr">
+              <span class="section-label">ANALYSIS</span>
+            </div>
+            <div class="info-rows">
+              <div class="info-row">
+                <span>Dominant Freq</span>
+                <strong class="accent-val" id="dominant-freq-value">--</strong>
+              </div>
+              <div class="info-row">
+                <span>Post-run (SciPy)</span>
+                <strong class="accent-val" id="seismic-pipeline-status">—</strong>
+              </div>
+              <div class="info-row">
+                <span>Sample Rate</span>
+                <strong id="sample-rate">--</strong>
+              </div>
+              <div class="info-row">
+                <span>Packet Rate</span>
+                <strong id="packet-rate">--</strong>
+              </div>
+              <div class="info-row">
+                <span>Sensor Mode</span>
+                <strong id="sensor-mode">Top only</strong>
+              </div>
+              <div class="info-row">
+                <span>Samples</span>
+                <strong id="sample-count">--</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. Telemetry notes + controls -->
+          <div class="right-section telem-section">
+            <div class="section-hdr">
+              <span class="section-label">TELEMETRY NOTES</span>
+            </div>
+            <div class="info-rows">
+              <div class="info-row">
+                <span>Run ID</span>
+                <strong id="run-id">Awaiting run</strong>
+              </div>
+              <div class="info-row">
+                <span>Team</span>
+                <strong id="team-name">—</strong>
+              </div>
+              <div class="info-row">
+                <span>Event</span>
+                <strong id="event-label-display">—</strong>
+              </div>
+              <div class="info-row">
+                <span>Run start</span>
+                <strong id="run-start">—</strong>
+              </div>
+              <div class="info-row">
+                <span>Device</span>
+                <strong id="device-id">Waiting for ESP32</strong>
+              </div>
+              <div class="info-row">
+                <span>WiFi RSSI</span>
+                <strong id="wifi-rssi">--</strong>
+              </div>
+              <div class="info-row">
+                <span>Last Update</span>
+                <strong id="last-update">No data yet</strong>
+              </div>
+              <div class="info-row">
+                <span>Upgrade path</span>
+                <span class="status-chip sm warn" id="future-chip">Base sensor ready</span>
+              </div>
+              <div class="info-row">
+                <span>Survival</span>
+                <span class="status-chip sm warn" id="survived-chip">—</span>
+              </div>
+            </div>
+
+            <!-- Team name input for next run -->
+            <div class="team-input-row">
+              <label for="team-input" class="team-input-label">Team &amp; event (next run)</label>
+              <div class="team-input-wrap">
+                <select id="event-label-input" class="team-input team-input-event" aria-label="Earthquake event label">
+                  <option value="">Event…</option>
+                  <option value="EQ1">EQ1</option>
+                  <option value="EQ2">EQ2</option>
+                </select>
+                <input
+                  type="text"
+                  id="team-input"
+                  class="team-input"
+                  placeholder="Enter team name…"
+                  maxlength="80"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button class="btn-set-team" id="set-team-button" type="button">Set</button>
+              </div>
+              <p class="team-input-hint" id="team-input-hint" hidden></p>
+            </div>
+
+            <p id="command-error" class="command-error" hidden></p>
+            <div class="control-row">
+              <button class="btn-outline sm" id="survived-button" type="button" hidden>Mark Survived</button>
+            </div>
+          </div>
+
+        </aside>
+      </main>
+
+      <section class="lower-panels" id="lower-panels" aria-label="Run history and post-run SciPy results">
+        <div
+          class="lower-panels-height-grip"
+          id="lower-panels-height-grip"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize height of run history and post-run section"
+          aria-valuemin="100"
+          aria-valuemax="920"
+          tabindex="0"
+        ></div>
+        <div class="lower-panels-inner" id="lower-panels-inner">
+          <div class="history-block">
+            <div class="subpanel-hdr">
+              <h2 class="subpanel-title">Run history</h2>
+              <button type="button" class="btn-outline sm" id="refresh-events-btn">Refresh</button>
+            </div>
+            <ul class="events-ul" id="events-list"></ul>
+          </div>
+          <div
+            class="lower-panels-resizer lower-panels-resizer-x"
+            id="lower-panels-resizer-x"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize width between run history and post-run analysis"
+            tabindex="0"
+          ></div>
+          <div
+            class="lower-panels-resizer lower-panels-resizer-y"
+            id="lower-panels-resizer-y"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize height of run history list"
+            tabindex="0"
+          ></div>
+          <div class="postrun-block" id="postrun-block">
+            <div class="subpanel-hdr postrun-subpanel-hdr">
+              <h2 class="subpanel-title">Post-run analysis</h2>
+              <div class="subpanel-actions">
+                <button type="button" class="btn-outline sm" id="postrun-expand-btn" aria-expanded="false" aria-controls="postrun-block">
+                  <span class="postrun-expand-label">Expand</span>
+                </button>
+                <a class="btn-outline sm export-link" id="export-processed-link" href="#" download hidden>Export CSV</a>
+              </div>
+            </div>
+            <div class="postrun-body">
+              <p class="postrun-placeholder" id="postrun-placeholder">
+                Select a run from history, or finish a live run to load SciPy metrics and plots.
+              </p>
+              <div id="postrun-content" class="postrun-content" hidden>
+              <section class="postrun-section postrun-section--summary" aria-label="Run summary">
+                <h3 class="postrun-section-title">Run summary</h3>
+                <dl class="postrun-summary-dl" id="postrun-meta"></dl>
+                <div class="postrun-filter-controls" aria-label="Band-pass filter settings">
+                  <label class="postrun-filter-toggle">
+                    <input type="checkbox" id="postrun-filter-enabled" checked />
+                    <span>Apply Butterworth band-pass filter</span>
+                  </label>
+                  <div class="postrun-filter-grid">
+                    <label class="postrun-filter-field" for="postrun-filter-low">
+                      <span>Low cut (Hz)</span>
+                      <input type="number" id="postrun-filter-low" min="0.01" step="0.01" value="0.2" />
+                    </label>
+                    <label class="postrun-filter-field" for="postrun-filter-high">
+                      <span>High cut (Hz)</span>
+                      <input type="number" id="postrun-filter-high" min="0.05" step="0.1" value="10" />
+                    </label>
+                  </div>
+                  <p id="postrun-filter-status" class="postrun-filter-status" hidden></p>
+                </div>
+              </section>
+
+              <section class="postrun-section" aria-labelledby="postrun-peaks-heading">
+                <h3 class="postrun-section-title" id="postrun-peaks-heading">Peak values</h3>
+                <p class="postrun-hint">Largest magnitude in each direction during the run (band-pass filtered).</p>
+                <h4 class="postrun-subtitle">Displacement <span class="postrun-section-unit">cm</span></h4>
+                <div class="postrun-metrics-grid postrun-metrics-grid--peaks" id="postrun-disp-peaks"></div>
+                <h4 class="postrun-subtitle">Acceleration <span class="postrun-section-unit">cm/s² · filtered</span></h4>
+                <div class="postrun-metrics-grid postrun-metrics-grid--peaks" id="postrun-acc-peaks"></div>
+              </section>
+
+              <section class="postrun-section" aria-labelledby="postrun-rms-heading">
+                <h3 class="postrun-section-title" id="postrun-rms-heading">RMS <span class="postrun-section-unit">(root mean square)</span></h3>
+                <p class="postrun-hint">Average energy in the pipeline band (<span id="postrun-rms-band-hint"></span>).</p>
+                <div class="postrun-rms-groups">
+                  <div class="postrun-rms-group">
+                    <h4 class="postrun-subtitle">Acceleration <span class="postrun-section-unit">cm/s²</span></h4>
+                    <div class="postrun-metrics-grid" id="postrun-rms-acc"></div>
+                  </div>
+                  <div class="postrun-rms-group">
+                    <h4 class="postrun-subtitle">Velocity <span class="postrun-section-unit">cm/s</span></h4>
+                    <div class="postrun-metrics-grid" id="postrun-rms-vel"></div>
+                  </div>
+                  <div class="postrun-rms-group">
+                    <h4 class="postrun-subtitle">Displacement <span class="postrun-section-unit">cm</span></h4>
+                    <div class="postrun-metrics-grid" id="postrun-rms-disp"></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="postrun-section" aria-labelledby="postrun-fft-heading">
+                <h3 class="postrun-section-title" id="postrun-fft-heading">Dominant frequency</h3>
+                <p class="postrun-hint">Strongest spectral line per axis from the FFT of filtered acceleration.</p>
+                <div class="postrun-metrics-grid postrun-metrics-grid--fft" id="postrun-fft-grid"></div>
+              </section>
+
+              <section class="postrun-section" aria-labelledby="postrun-ts-heading">
+                <h3 class="postrun-section-title" id="postrun-ts-heading">Time series</h3>
+                <p class="postrun-hint">Velocity and displacement vs time (integrated, same band).</p>
+                <h4 class="postrun-subtitle">Velocity <span class="postrun-section-unit">cm/s</span></h4>
+                <div class="postrun-plots-row">
+                  <div class="postrun-plot" id="postplot-vel-x"></div>
+                  <div class="postrun-plot" id="postplot-vel-y"></div>
+                  <div class="postrun-plot" id="postplot-vel-z"></div>
+                </div>
+                <h4 class="postrun-subtitle">Displacement <span class="postrun-section-unit">cm</span></h4>
+                <div class="postrun-plots-row">
+                  <div class="postrun-plot" id="postplot-disp-x"></div>
+                  <div class="postrun-plot" id="postplot-disp-y"></div>
+                  <div class="postrun-plot" id="postplot-disp-z"></div>
+                </div>
+              </section>
+
+              <section class="postrun-section" aria-labelledby="postrun-spec-heading">
+                <h3 class="postrun-section-title" id="postrun-spec-heading">Frequency spectra</h3>
+                <p class="postrun-hint">Fourier amplitude of filtered acceleration; horizontal XY combines X and Y energy.</p>
+                <h4 class="postrun-subtitle">Per axis <span class="postrun-section-unit">cm/s²</span></h4>
+                <div class="postrun-plots-row">
+                  <div class="postrun-plot" id="postplot-fft-x"></div>
+                  <div class="postrun-plot" id="postplot-fft-y"></div>
+                  <div class="postrun-plot" id="postplot-fft-z"></div>
+                </div>
+                <h4 class="postrun-subtitle">Horizontal plane (XY)</h4>
+                <div class="postrun-plots-row single">
+                  <div class="postrun-plot wide-plot" id="postplot-fft-xy"></div>
+                </div>
+              </section>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="lower-panels-footer">
+          <label class="theme-footer-label" for="theme-select">Theme</label>
+          <select id="theme-select" class="theme-select" aria-label="Color theme">
+            <option value="navy">Navy</option>
+            <option value="ember">Ember</option>
+            <option value="ice">Ice</option>
+            <option value="venue">Venue</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+      </section>
+
+      <div
+        id="postrun-expand-backdrop"
+        class="postrun-expand-backdrop"
+        hidden
+        tabindex="-1"
+        aria-hidden="true"
+      ></div>
+    </div>
+
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <script src="/app.js?v=20260414i"></script>
+  </body>
+</html>
